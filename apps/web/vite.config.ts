@@ -2,7 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import fs from "node:fs";
 import path from "node:path";
-import { defineConfig, type Plugin, type ViteDevServer } from "vite";
+import { defineConfig, loadEnv, type Plugin, type ViteDevServer } from "vite";
 
 const IS_PROD = process.env.NODE_ENV === "production";
 const IS_GITHUB_PAGES = process.env.GITHUB_PAGES === "true";
@@ -92,6 +92,37 @@ function vitePluginStorageProxy(): Plugin {
   };
 }
 
+/**
+ * Inject the Umami analytics tag only when both env vars are configured.
+ * Without them the old static tag kept the literal %VITE_ANALYTICS_ENDPOINT%
+ * placeholder, so every page load requested a bogus /%VITE_ANALYTICS_ENDPOINT%/umami
+ * URL and reported a failed request.
+ */
+function vitePluginAnalytics(env: Record<string, string>): Plugin {
+  return {
+    name: "lobster-analytics",
+    transformIndexHtml(html) {
+      const endpoint = env.VITE_ANALYTICS_ENDPOINT?.trim();
+      const websiteId = env.VITE_ANALYTICS_WEBSITE_ID?.trim();
+      if (!endpoint || !websiteId) return html;
+      return {
+        html,
+        tags: [
+          {
+            tag: "script",
+            attrs: {
+              defer: true,
+              src: `${endpoint.replace(/\/+$/, "")}/umami`,
+              "data-website-id": websiteId,
+            },
+            injectTo: "body",
+          },
+        ],
+      };
+    },
+  };
+}
+
 // Dynamically load Manus-only dev plugins (not available in CI/production)
 async function loadManusPlugins(): Promise<Plugin[]> {
   if (IS_PROD) return [];
@@ -106,8 +137,9 @@ async function loadManusPlugins(): Promise<Plugin[]> {
   }
 }
 
-export default defineConfig(async () => {
+export default defineConfig(async ({ mode }) => {
   const manusPlugins = await loadManusPlugins();
+  const env = loadEnv(mode, PROJECT_ROOT, "VITE_");
 
   // Determine base path based on deployment target
   // GitHub Pages requires a subdirectory path, Vercel/server uses root
@@ -115,7 +147,7 @@ export default defineConfig(async () => {
 
   return {
     base,
-    plugins: [react(), tailwindcss(), ...manusPlugins],
+    plugins: [react(), tailwindcss(), vitePluginAnalytics(env), ...manusPlugins],
     resolve: {
       alias: {
         "@": path.resolve(import.meta.dirname, "src"),
