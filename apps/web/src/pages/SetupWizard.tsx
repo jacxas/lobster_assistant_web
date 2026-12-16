@@ -19,14 +19,18 @@ import { Button } from "@/components/ui/button";
 import { useDashboardData } from "@/components/dashboard/useDashboardData";
 import { TELEGRAM_URL } from "@/config";
 import { shortModel } from "@/components/dashboard/useDashboardData";
+import { API_BASE } from "@/config";
 
-const API_BASE = "http://localhost:3000";
 
-interface Status {
-  status: "ok" | "degraded";
-  services: { ollama: { ok: boolean; models: string[]; url: string } };
-  version: string;
+
+interface RuntimeStatus {
+  mode: "cloud" | "local";
+  model: string;
+  cloudAvailable: boolean;
+  engine: { running: boolean; url: string | null };
+  downloaded: string[];
 }
+interface ModelStatus { models: { id: string; name: string; installed: boolean }[] }
 
 function Check({ ok, label }: { ok: boolean; label: string }) {
   return (
@@ -73,16 +77,17 @@ function StepCard({
 
 export default function SetupWizard() {
   const { stats, reload } = useDashboardData();
-  const [status, setStatus] = useState<Status | null>(null);
+  const [status, setStatus] = useState<RuntimeStatus | null>(null);
+  const [catalog, setCatalog] = useState<ModelStatus | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const load = async (attempt = 0): Promise<void> => {
       try {
-        const res = await fetch(`${API_BASE}/api/status`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as Status;
-        if (!cancelled) setStatus(data);
+        const [brainRes, modelsRes] = await Promise.all([fetch(`${API_BASE}/api/brain`), fetch(`${API_BASE}/api/models`)]);
+        if (!brainRes.ok || !modelsRes.ok) throw new Error("API no disponible");
+        const [brain, models] = await Promise.all([brainRes.json(), modelsRes.json()]);
+        if (!cancelled) { setStatus(brain as RuntimeStatus); setCatalog(models as ModelStatus); }
       } catch {
         if (!cancelled && attempt < 2) {
           window.setTimeout(() => void load(attempt + 1), 2000);
@@ -97,9 +102,10 @@ export default function SetupWizard() {
     };
   }, []);
 
-  const ollamaOk = Boolean(status?.services.ollama.ok);
-  const models = status?.services.ollama.models ?? [];
-  const cloud = Boolean(stats?.agent.cloud);
+  const engineOk = Boolean(status?.engine.running);
+  const models = catalog?.models ?? [];
+  const downloaded = models.filter((model) => model.installed);
+  const cloud = Boolean(status?.cloudAvailable);
 
   return (
     <div className="min-h-screen bg-[#0a0a0d] text-white">
@@ -115,7 +121,7 @@ export default function SetupWizard() {
               variant="ghost"
               onClick={() => {
                 reload();
-                void fetch(`${API_BASE}/api/status`).then((r) => r.json()).then(setStatus).catch(() => {});
+                void Promise.all([fetch(`${API_BASE}/api/brain`).then((r) => r.json()), fetch(`${API_BASE}/api/models`).then((r) => r.json())]).then(([brain, models]) => { setStatus(brain); setCatalog(models); }).catch(() => {});
               }}
               className="gap-2 rounded-lg border border-white/10 bg-white/5 text-white/60 hover:bg-white/10 hover:text-white"
             >
@@ -135,28 +141,28 @@ export default function SetupWizard() {
 
         <StepCard step="1" title="Cerebro (modelo de IA)" icon={Cpu} index={0}>
           <div className="flex flex-wrap items-center gap-4">
-            <Check ok={ollamaOk} label={ollamaOk ? `Ollama online (${models.length} modelos)` : "Ollama offline"} />
+            <Check ok={Boolean(status)} label={status ? "API Lobster online" : "API sin conexión"} />
+            <Check ok={engineOk} label={engineOk ? "llama.cpp activo" : "llama.cpp detenido"} />
             <Check ok={cloud} label={cloud ? "Nube configurada" : "Nube sin key"} />
-            <span className="text-[11px] text-white/35">Activo: {cloud ? shortModel(stats?.agent.model ?? "") : "local"}</span>
+            <span className="text-[11px] text-white/35">Activo: {status?.mode === "cloud" ? shortModel(status.model) : status?.model === "local" ? "sin GGUF activo" : shortModel(status?.model ?? "")}</span>
           </div>
           <p className="text-xs text-white/40">
             {cloud
-              ? "El agente usa la nube (rápido). Si la cuota gratis se agota, reintenta solo y, si falla, cae a Ollama local."
-              : "Sin key de nube: el agente usa Ollama local. Lento en equipos viejos, pero 100% privado."}
+              ? "El agente usa el proveedor cloud configurado. La clave es opcional."
+              : "Sin clave cloud: usa llama.cpp local cuando haya un GGUF descargado y activado. Descarga uno desde Models."}
           </p>
-          {models.length > 0 && (
+          {downloaded.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {models.map((model) => (
+              {downloaded.map((model) => (
                 <span key={model} className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] text-white/55">
                   {model}
                 </span>
               ))}
             </div>
           )}
-          {!ollamaOk && (
-            <div className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-xs text-red-300">
-              Ollama no responde en {status?.services.ollama.url ?? "localhost:11434"}. Abrí una terminal y corré{" "}
-              <code className="rounded bg-black/30 px-1">ollama serve</code>, o usá <b>arrancar-lobster.bat</b>.
+          {!status?.cloudAvailable && downloaded.length === 0 && (
+            <div className="rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-xs text-amber-200">
+              No hay clave cloud ni modelo GGUF descargado. Abre Models y descarga un modelo para activar el chat local.
             </div>
           )}
         </StepCard>
