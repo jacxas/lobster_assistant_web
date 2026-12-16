@@ -2,7 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import fs from "node:fs";
 import path from "node:path";
-import { defineConfig, type Plugin, type ViteDevServer } from "vite";
+import { defineConfig, loadEnv, type Plugin, type ViteDevServer } from "vite";
 
 const IS_PROD = process.env.NODE_ENV === "production";
 // GitHub Pages serves the project under /lobster_assistant_web/; other hosts serve at /.
@@ -93,6 +93,37 @@ function vitePluginStorageProxy(): Plugin {
   };
 }
 
+/**
+ * Inject the Umami analytics tag only when both env vars are configured.
+ * Without them the old static tag kept the literal %VITE_ANALYTICS_ENDPOINT%
+ * placeholder, so every page load requested a bogus /%VITE_ANALYTICS_ENDPOINT%/umami
+ * URL and reported a failed request.
+ */
+function vitePluginAnalytics(env: Record<string, string>): Plugin {
+  return {
+    name: "lobster-analytics",
+    transformIndexHtml(html) {
+      const endpoint = env.VITE_ANALYTICS_ENDPOINT?.trim();
+      const websiteId = env.VITE_ANALYTICS_WEBSITE_ID?.trim();
+      if (!endpoint || !websiteId) return html;
+      return {
+        html,
+        tags: [
+          {
+            tag: "script",
+            attrs: {
+              defer: true,
+              src: `${endpoint.replace(/\/+$/, "")}/umami`,
+              "data-website-id": websiteId,
+            },
+            injectTo: "body",
+          },
+        ],
+      };
+    },
+  };
+}
+
 // Dynamically load Manus-only dev plugins (not available in CI/production)
 async function loadManusPlugins(): Promise<Plugin[]> {
   if (IS_PROD) return [];
@@ -107,13 +138,17 @@ async function loadManusPlugins(): Promise<Plugin[]> {
   }
 }
 
-export default defineConfig(async () => {
+export default defineConfig(async ({ mode }) => {
   const manusPlugins = await loadManusPlugins();
+  const env = loadEnv(mode, PROJECT_ROOT, "VITE_");
+
+  // Determine base path based on deployment target
+  // GitHub Pages requires a subdirectory path, Vercel/server uses root
+  const base = IS_PROD && IS_GITHUB_PAGES ? "/lobster_assistant_web/" : "/";
 
   return {
-    // base is the repo name — required for GitHub Pages subdirectory deployment
-    base: IS_PROD && IS_GITHUB_PAGES ? "/lobster_assistant_web/" : "/",
-    plugins: [react(), tailwindcss(), ...manusPlugins],
+    base,
+    plugins: [react(), tailwindcss(), vitePluginAnalytics(env), ...manusPlugins],
     resolve: {
       alias: {
         "@": path.resolve(import.meta.dirname, "src"),
@@ -122,6 +157,14 @@ export default defineConfig(async () => {
     },
     root: import.meta.dirname,
     build: { outDir: path.resolve(import.meta.dirname, "dist"), emptyOutDir: true },
-    server: { port: 5173, strictPort: false, host: true },
+    server: {
+      port: 5173,
+      strictPort: false,
+      host: true,
+      proxy: {
+        // Same-origin API calls are forwarded to the Express server (compose sets VITE_API_PROXY)
+        "/api": { target: process.env.VITE_API_PROXY || "http://localhost:3001", changeOrigin: true },
+      },
+    },
   };
 });
