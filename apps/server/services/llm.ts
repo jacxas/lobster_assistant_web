@@ -53,7 +53,7 @@ export function clearBrain(): void {
 }
 
 export function cloudEnabled(): boolean {
-  return Boolean(getBrain().apiKey);
+  return getBrain().mode === "cloud" && Boolean(getBrain().apiKey);
 }
 
 /** fetch con reintentos ante 429/5xx y errores de red (tiers gratuitos). */
