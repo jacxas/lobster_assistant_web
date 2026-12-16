@@ -187,6 +187,11 @@ export async function streamChat(
       onDone();
       return;
     }
+    // En local no se debe intentar cloudChat: la clave "local" no es una credencial cloud.
+    if (getBrain().mode === "local") {
+      onError(err instanceof Error ? err : new Error(String(err)));
+      return;
+    }
     // Sin streaming, intentamos una respuesta completa antes de rendirnos.
     try {
       const texto = await cloudChat(
