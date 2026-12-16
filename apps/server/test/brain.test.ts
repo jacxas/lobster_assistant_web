@@ -36,9 +36,9 @@ afterAll(async () => {
 });
 
 describe("cerebro conmutable", () => {
-  it("por defecto está en modo nube", () => {
+  it("por defecto usa la configuración disponible", () => {
     clearBrain();
-    expect(getBrain().mode).toBe("cloud");
+    expect(getBrain().mode).toBe(process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY ? "cloud" : "local");
   });
 
   it("setBrain cambia baseUrl/modelo y clearBrain vuelve atrás", () => {
@@ -47,7 +47,7 @@ describe("cerebro conmutable", () => {
     expect(getBrain().baseUrl).toBe(baseUrl);
     expect(getBrain().visionModel).toBe("");
     clearBrain();
-    expect(getBrain().mode).toBe("cloud");
+    expect(getBrain().mode).toBe(process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY ? "cloud" : "local");
   });
 
   it("jsonMode agrega response_format json_object al payload", async () => {

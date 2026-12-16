@@ -1,7 +1,8 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { allowedRoots, isInsideAllowedRoots, searchFiles } from "../services/files.js";
 import { resolveApp } from "../services/apps.js";
 
@@ -40,9 +41,13 @@ describe("files", () => {
 
 describe("apps", () => {
   it("resuelve alias permitidos", () => {
+    const exists = vi.spyOn(fs, "existsSync").mockImplementation(
+      (candidate) => String(candidate).endsWith("chrome.exe")
+    );
     expect(resolveApp("notepad")).toBe("notepad.exe");
     expect(resolveApp("calculadora")).toBe("calc.exe");
     expect(resolveApp("chrome")).toMatch(/chrome\.exe$/);
+    exists.mockRestore();
   });
 
   it("entiende rutas completas y mayúsculas", () => {

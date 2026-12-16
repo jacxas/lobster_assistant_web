@@ -22,6 +22,10 @@ const APPS: Record<string, string> = {
 const CHROME_PATHS = [
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+  "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
 ];
 
 /** Normaliza "C:\\Windows\\System32\\notepad.exe" -> "notepad". */
@@ -52,10 +56,22 @@ export function openApp(name: string): Promise<string> {
   const target = resolveApp(name);
   // El target sale del allowlist (nunca de input libre): sin riesgo de inyección.
   return new Promise((resolve, reject) => {
+    const command =
+      process.platform === "win32"
+        ? "powershell.exe"
+        : process.platform === "darwin"
+          ? "open"
+          : target;
+    const args =
+      process.platform === "win32"
+        ? ["-NoProfile", "-Command", `Start-Process -FilePath '${target}'`]
+        : process.platform === "darwin"
+          ? ["-a", target]
+          : [];
     execFile(
-      "powershell.exe",
-      ["-NoProfile", "-Command", `Start-Process -FilePath '${target}'`],
-      { timeout: 15_000, windowsHide: true },
+      command,
+      args,
+      { timeout: 15_000, windowsHide: process.platform === "win32" },
       (error) =>
         error
           ? reject(
