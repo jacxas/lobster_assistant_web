@@ -1,4 +1,8 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import AssistantChat from "@/components/chat/AssistantChat";
+import { Link } from "wouter";
+import { Dashboard } from "@/components/dashboard/Dashboard";
+import ModelsPanel from "@/components/models/ModelsPanel";
 import { Activity, Bot, ChevronRight, FolderOpen, Gauge, LayoutDashboard, MessageSquare, Moon, MoreHorizontal, Network, Search, Settings, Terminal, Wifi, Zap } from "lucide-react";
 
 type AppId = "home" | "assistant" | "models" | "channels" | "files" | "system" | "setup" | "settings";
@@ -33,6 +37,7 @@ function Panel({ title, children, className = "" }: { title: string; children: R
   </section>;
 }
 
+// Deprecated: la home ahora la renderiza <Dashboard /> (components/dashboard).
 function Overview({ open }: { open: (id: AppId) => void }) {
   const cards = [
     ["Assistant", "Chat with your local AI", "assistant", MessageSquare],
@@ -60,7 +65,7 @@ function Overview({ open }: { open: (id: AppId) => void }) {
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {[
         ["Runtime", "Online", "Ollama / Local", "text-emerald-400"],
-        ["Active model", "tinyllama", "1.1 GB", "text-orange-300"],
+        ["Active model", "llama3.2:1b", "1.3 GB", "text-orange-300"],
         ["Channels", "3 / 4", "Telegram, Discord, Slack", "text-sky-300"],
         ["Privacy", "Local", "No cloud required", "text-violet-300"],
       ].map(([label, value, meta, color]) => <div key={label} className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
@@ -91,7 +96,7 @@ function Overview({ open }: { open: (id: AppId) => void }) {
 
     <Panel title="Recent activity">
       <div className="space-y-1">
-        {["Ollama runtime detected", "tinyllama loaded successfully", "Discord channel connected", "Workspace initialized"].map((item, i) => <div key={item} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-white/[0.03]">
+        {["Ollama runtime detected", "llama3.2:1b loaded successfully", "Discord channel connected", "Workspace initialized"].map((item, i) => <div key={item} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-white/[0.03]">
           <Activity className="h-4 w-4 text-emerald-400/70" /><span className="text-sm text-white/55">{item}</span><span className="ml-auto text-[10px] text-white/25">{i + 1}m ago</span>
         </div>)}
       </div>
@@ -102,7 +107,7 @@ function Overview({ open }: { open: (id: AppId) => void }) {
 function AppPanel({ id }: { id: AppId }) {
   const configs: Record<AppId, { icon: typeof Bot; heading: string; description: string; items: string[] }> = {
     assistant: { icon: MessageSquare, heading: "Private conversations", description: "Your local assistant workspace. Connect the real runtime here next.", items: ["New conversation", "Recent conversations", "Context & memory", "Runtime status"] },
-    models: { icon: Bot, heading: "Local models", description: "Models discovered from the local AI runtime.", items: ["tinyllama · ready", "llama3 · available", "mistral · available", "Add model"] },
+    models: { icon: Bot, heading: "Local models", description: "Models discovered from the local AI runtime.", items: ["llama3.2:1b · ready", "tinyllama · available", "mistral · available", "Add model"] },
     channels: { icon: Network, heading: "Connected channels", description: "Messaging integrations managed by Lobster.", items: ["Telegram · connected", "Discord · connected", "Slack · connected", "WhatsApp · setup required"] },
     files: { icon: FolderOpen, heading: "Workspace files", description: "Local project files, logs and assistant data.", items: ["workspace/", ".lobster/", "logs/", "configuration.json"] },
     system: { icon: Gauge, heading: "Runtime telemetry", description: "Local resource and service status.", items: ["Ollama · online", "Node runtime · online", "API server · online", "Bot worker · online"] },
@@ -138,6 +143,17 @@ export default function DesktopShell() {
   const ActiveIcon = apps[active].icon;
   const open = (id: AppId) => { setActive(id); setShowCommand(false); };
 
+  // Permite que cualquier componente pida abrir una app (p. ej. el selector de
+  // cerebro enviando "models" cuando no hay modelos descargados).
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (id) setActive(id as AppId);
+    };
+    window.addEventListener("lobster:navigate", handler as EventListener);
+    return () => window.removeEventListener("lobster:navigate", handler as EventListener);
+  }, []);
+
   return <div className="min-h-screen overflow-hidden bg-[#09090b] text-white">
     <div className="flex min-h-screen flex-col">
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-white/10 bg-[#0d0d10]/95 px-4 backdrop-blur-xl">
@@ -151,7 +167,7 @@ export default function DesktopShell() {
           <div className="mb-4 px-2 text-[10px] font-semibold uppercase tracking-[.2em] text-white/25">Workspace</div>
           <nav className="space-y-1">{visibleNav.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => open(id)} className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${active === id ? "bg-orange-500/10 text-orange-300" : "text-white/45 hover:bg-white/5 hover:text-white/80"}`}><Icon className="h-4 w-4" /><span>{label}</span>{active === id && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-orange-400" />}</button>)}</nav>
           <div className="mt-6 border-t border-white/7 pt-4">
-            <button onClick={() => open("setup")} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-white/40 hover:bg-white/5 hover:text-white"><Zap className="h-4 w-4" /> Setup Wizard</button>
+            <Link href="/setup" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-white/40 hover:bg-white/5 hover:text-white"><Zap className="h-4 w-4" /> Setup Wizard</Link>
             <button onClick={() => open("settings")} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-white/40 hover:bg-white/5 hover:text-white"><Settings className="h-4 w-4" /> Settings</button>
           </div>
           <div className="mt-8 rounded-xl border border-white/7 bg-white/[0.03] p-3"><div className="flex items-center gap-2"><Wifi className="h-3.5 w-3.5 text-emerald-400" /><span className="text-xs text-white/45">Local runtime</span><span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400" /></div></div>
@@ -160,12 +176,12 @@ export default function DesktopShell() {
         <main className="min-w-0 flex-1 overflow-auto bg-[radial-gradient(circle_at_70%_10%,rgba(249,115,22,.07),transparent_30%),linear-gradient(180deg,#0d0d10_0%,#09090b_100%)]">
           <div className="mx-auto max-w-[1400px] p-5 md:p-7">
             <div className="mb-6 flex items-center gap-3"><div className="rounded-lg border border-white/8 bg-white/5 p-2 text-orange-300"><ActiveIcon className="h-4 w-4" /></div><div><p className="text-[10px] uppercase tracking-[.2em] text-white/25">Lobster Workspace</p><h1 className="text-lg font-semibold text-white">{apps[active].title}</h1></div></div>
-            {active === "home" ? <Overview open={open} /> : <AppPanel id={active} />}
+            {active === "home" ? <Dashboard onNavigate={(id) => open(id as AppId)} /> : active === "assistant" ? <AssistantChat /> : active === "models" ? <ModelsPanel /> : <AppPanel id={active} />}
           </div>
         </main>
       </div>
 
-      <footer className="flex h-9 shrink-0 items-center gap-4 border-t border-white/10 bg-[#0d0d10] px-4 text-[10px] text-white/30"><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Online</span><span>Ollama</span><span>CPU 12%</span><span>RAM 34%</span><span className="ml-auto">Lobster OS · v2 desktop</span></footer>
+      <footer className="flex h-9 shrink-0 items-center gap-4 border-t border-white/10 bg-[#0d0d10] px-4 text-[10px] text-white/30"><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Online</span><span>Motor</span><span>CPU 12%</span><span>RAM 34%</span><span className="ml-auto">Lobster OS · v2 desktop</span></footer>
     </div>
 
     {showCommand && <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-6 pt-[12vh] backdrop-blur-sm" onClick={() => setShowCommand(false)}><div className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#151519] p-3 shadow-2xl" onClick={(e) => e.stopPropagation()}><div className="flex items-center gap-2 border-b border-white/8 px-3 pb-3"><Search className="h-4 w-4 text-white/30" /><span className="text-sm text-white/40">Command palette</span></div><div className="space-y-1 pt-2">{Object.entries(apps).filter(([id]) => id !== "home").map(([id, item]) => <button key={id} onClick={() => open(id as AppId)} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-white/60 hover:bg-white/5 hover:text-white"><item.icon className="h-4 w-4" />{item.title}<span className="ml-auto text-[10px] text-white/20">Open</span></button>)}</div></div></div>}

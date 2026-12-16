@@ -9,7 +9,6 @@ RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 
 # Copy workspace manifests first (better layer caching)
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY patches/ ./patches/
 COPY apps/server/package.json ./apps/server/
 COPY apps/web/package.json ./apps/web/
 COPY apps/bot/package.json ./apps/bot/
@@ -41,7 +40,6 @@ ENV NODE_ENV=production
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY patches/ ./patches/
 COPY apps/server/package.json ./apps/server/
 COPY packages/shared/package.json ./packages/shared/
 
@@ -49,6 +47,9 @@ RUN pnpm install --frozen-lockfile --prod
 
 # Copy built server bundle from builder
 COPY --from=builder /app/apps/server/dist ./apps/server/dist
+
+# Copy built shared package (server imports @lobster/shared/const at runtime)
+COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 
 # Copy built web app into server's public directory for SPA serving
 COPY --from=builder /app/apps/web/dist ./apps/server/dist/public
