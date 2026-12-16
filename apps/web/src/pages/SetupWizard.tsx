@@ -154,8 +154,8 @@ export default function SetupWizard() {
           {downloaded.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {downloaded.map((model) => (
-                <span key={model} className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] text-white/55">
-                  {model}
+                <span key={model.id} className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] text-white/55">
+                  {model.name}
                 </span>
               ))}
             </div>
