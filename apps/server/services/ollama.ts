@@ -208,66 +208,23 @@ export async function chat(
   model = DEFAULT_MODEL,
   signal?: AbortSignal
 ): Promise<string> {
-  if (cloudEnabled()) {
-    try {
-      const numPredict = resolveMaxTokens();
-      return await cloudChat(
-        messages,
-        {
-          temperature: 0.6,
-          ...(Number.isInteger(numPredict) && numPredict > 0 ? { maxTokens: numPredict } : {}),
-        },
-        signal
-      );
-    } catch (error) {
-      // Si el cerebro ES el motor local, no hay nada más a lo que caer.
-      if (getBrain().mode === "local" || signal?.aborted) throw error;
-      if (process.env.AGENT_LOCAL_FALLBACK === "0") throw error;
-      console.warn("[chat] nube falló, cayendo a motor local:", error instanceof Error ? error.message : error);
-    }
-  }
-
-  const payload: Record<string, unknown> = { model, messages, stream: true };
+  const brain = getBrain();
   const numPredict = resolveMaxTokens();
-  if (Number.isInteger(numPredict) && numPredict > 0) {
-    payload.options = { num_predict: numPredict };
-  }
 
-  const res = await fetch(`${OLLAMA_BASE}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    signal,
-  });
-
-  if (!res.ok) throw new Error(`Ollama error: ${res.status}`);
-  if (!res.body) throw new Error(`Ollama error: ${res.status} empty body`);
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let reply = "";
-
-  const consumeLine = (line: string): void => {
-    if (!line.trim()) return;
-    try {
-      const chunk = JSON.parse(line) as OllamaStreamChunk;
-      if (chunk.message?.content) reply += chunk.message.content;
-    } catch { /* skip malformed lines */ }
-  };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let newlineIdx = buffer.indexOf("\n");
-    while (newlineIdx >= 0) {
-      consumeLine(buffer.slice(0, newlineIdx));
-      buffer = buffer.slice(newlineIdx + 1);
-      newlineIdx = buffer.indexOf("\n");
+  if (brain.mode === "local") {
+    if (!brain.baseUrl || !brain.model || brain.model === "local") {
+      throw new Error("No hay un modelo GGUF seleccionado. Abre Models, descarga un modelo y pulsa «Usar local».");
     }
+    const res = await fetch(brain.baseUrl + "/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: brain.model, messages, stream: false, temperature: 0.2, ...(Number.isInteger(numPredict) && numPredict > 0 ? { max_tokens: numPredict } : {}) }),
+      signal,
+    });
+    if (!res.ok) throw new Error("llama.cpp respondió " + res.status + " " + res.statusText);
+    const data = await res.json() as { choices?: { message?: { content?: string } }[] };
+    return data.choices?.[0]?.message?.content ?? "";
   }
-  consumeLine(buffer + decoder.decode());
-
-  return reply;
+  if (!brain.apiKey) throw new Error("No hay clave cloud configurada ni modelo local activo. Abre Models para descargar y activar un GGUF.");
+  return cloudChat(messages, { temperature: 0.6, ...(Number.isInteger(numPredict) && numPredict > 0 ? { maxTokens: numPredict } : {}) }, signal);
 }
