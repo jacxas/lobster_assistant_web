@@ -59,10 +59,8 @@ namespace Lobster
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(LeerConfig("LLM_API_KEY")) && string.IsNullOrWhiteSpace(LeerConfig("MOTOR_LOCAL")))
-            {
-                if (!PedirClave()) return;
-            }
+            // La clave cloud es opcional. El primer arranque no debe bloquearse con un diálogo.
+            // Sin clave, el usuario puede descargar y activar un modelo GGUF desde Models.
 
             Directory.CreateDirectory(LogDir);
             Application.Run(new Ventana());
