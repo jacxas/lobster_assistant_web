@@ -74,3 +74,20 @@ temp/
 
 # Manus version file
 client/public/__manus__/version.json
+
+# WhatsApp session (baileys)
+auth_info_baileys/
+apps/bot/auth_info_baileys/
+
+# Motor local (binarios descargados, no versionar)
+apps/engine/*.zip
+apps/engine/*.exe
+apps/engine/*.dll
+apps/.data/models/
+
+# Builds de produccion
+apps/server/dist/
+apps/server/public/
+
+# Copia de despliegue (la fuente esta en docs/demo.gif)
+landing/demo.gif

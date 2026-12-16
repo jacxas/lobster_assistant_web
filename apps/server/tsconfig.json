@@ -4,19 +4,17 @@
   "exclude": ["node_modules", "dist"],
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": ".",
+    "rootDir": "../..",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "target": "ES2022",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
+    "declaration": false,
+    "declarationMap": false,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
-    "baseUrl": ".",
-    "paths": {
-      "@lobster/shared": ["../../packages/shared/src"],
-      "@lobster/shared/*": ["../../packages/shared/src/*"]
-    }
+    "baseUrl": "."
   }
 }
