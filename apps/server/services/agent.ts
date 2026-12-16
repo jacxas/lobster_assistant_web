@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { readdir, readFile } from "node:fs/promises";
-import { DEFAULT_MODEL } from "@lobster/shared";
 import { VISION_MODEL, cloudChat, cloudCompletion, cloudEnabled, fetchWithRetry, getBrain } from "./llm.js";
 import { browserClick, browserClose, browserOpen, browserRead, browserType } from "./browser.js";
 import { searchWeb } from "./search.js";
@@ -10,8 +9,6 @@ import { deleteNote, listNotes, saveNote } from "./notes.js";
 import { searchFiles } from "./files.js";
 import { openApp } from "./apps.js";
 import { evaluateTool } from "./permissions.js";
-
-const OLLAMA_BASE = process.env.OLLAMA_URL || "http://localhost:11434";
 
 export const MAX_STEPS = Number(process.env.AGENT_MAX_STEPS || 8);
 const OBSERVATION_LIMIT = 1500;
