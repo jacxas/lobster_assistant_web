@@ -39,7 +39,7 @@ let override: BrainConfig | null = null;
 /** Configuración efectiva del cerebro (override del panel o variables de entorno). */
 export function getBrain(): BrainConfig {
   if (override) return override;
-  return { mode: "cloud", baseUrl: CLOUD_BASE, apiKey: CLOUD_KEY, model: CLOUD_MODEL, visionModel: VISION_MODEL };
+  return CLOUD_KEY ? { mode: "cloud", baseUrl: CLOUD_BASE, apiKey: CLOUD_KEY, model: CLOUD_MODEL, visionModel: VISION_MODEL } : { mode: "local", baseUrl: process.env.LOBSTER_LOCAL_BASE_URL || "http://127.0.0.1:8080/v1", apiKey: "local", model: "local", visionModel: "" };
 }
 
 /** Cambia el cerebro en caliente: modo local (motor propio) o nube. */
@@ -53,7 +53,7 @@ export function clearBrain(): void {
 }
 
 export function cloudEnabled(): boolean {
-  return Boolean(getBrain().apiKey);
+  return getBrain().mode === "cloud" && Boolean(getBrain().apiKey);
 }
 
 /** fetch con reintentos ante 429/5xx y errores de red (tiers gratuitos). */
