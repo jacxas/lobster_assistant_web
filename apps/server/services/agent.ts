@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { readdir, readFile } from "node:fs/promises";
-import { DEFAULT_MODEL } from "@lobster/shared";
 import { VISION_MODEL, cloudChat, cloudCompletion, cloudEnabled, fetchWithRetry, getBrain } from "./llm.js";
 import { browserClick, browserClose, browserOpen, browserRead, browserType } from "./browser.js";
 import { searchWeb } from "./search.js";
@@ -10,8 +9,6 @@ import { deleteNote, listNotes, saveNote } from "./notes.js";
 import { searchFiles } from "./files.js";
 import { openApp } from "./apps.js";
 import { evaluateTool } from "./permissions.js";
-
-const OLLAMA_BASE = process.env.OLLAMA_URL || "http://localhost:11434";
 
 export const MAX_STEPS = Number(process.env.AGENT_MAX_STEPS || 8);
 const OBSERVATION_LIMIT = 1500;
@@ -566,37 +563,32 @@ export function parseStep(text: string): ParsedStep {
 }
 
 async function callOllama(messages: { role: string; content: string }[], signal?: AbortSignal): Promise<string> {
-  const payload = {
-    model: process.env.AGENT_MODEL || DEFAULT_MODEL,
-    messages,
-    stream: false,
-    options: {
-      num_predict: parseInt(process.env.AGENT_NUM_PREDICT ?? "") || 300,
-      temperature: 0.2,
-    },
-  };
-  const res = await fetchWithRetry(`${OLLAMA_BASE}/api/chat`, {
+  const brain = getBrain();
+  if (brain.mode !== "local" || !brain.baseUrl || brain.model === "local") {
+    throw new Error("No hay un modelo GGUF activo. Abre Models, descarga un modelo y pulsa «Usar local».");
+  }
+  const res = await fetchWithRetry(brain.baseUrl + "/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ model: brain.model, messages, stream: false, response_format: { type: "json_object" }, max_tokens: parseInt(process.env.AGENT_NUM_PREDICT ?? "") || 300, temperature: 0.2 }),
     signal,
   });
-  if (!res.ok) throw new Error(`Ollama error: ${res.status} ${res.statusText}`);
-  const data = (await res.json()) as { message?: { content?: string } };
-  return data.message?.content ?? "";
+  if (!res.ok) throw new Error("llama.cpp respondió " + res.status + " " + res.statusText);
+  const data = await res.json() as { choices?: { message?: { content?: string } }[] };
+  return data.choices?.[0]?.message?.content ?? "";
 }
-
 async function callCloud(messages: { role: string; content: string }[], signal?: AbortSignal): Promise<string> {
   return cloudChat(messages, { temperature: 0.2, jsonMode: getBrain().mode === "local" }, signal);
 }
 
 const defaultBrain: AgentBrain = async (messages, signal) => {
-  if (!cloudEnabled()) return callOllama(messages, signal);
+  if (getBrain().mode === "local") return callOllama(messages, signal);
+  if (!cloudEnabled()) throw new Error("No hay clave cloud ni modelo local activo. Abre Models para descargar y activar un GGUF.");
   try {
     return await callCloud(messages, signal);
   } catch (error) {
     if (process.env.AGENT_LOCAL_FALLBACK === "0") throw error;
-    console.warn("[agent] nube falló, cayendo a Ollama local:", error instanceof Error ? error.message : error);
+    console.warn("[agent] nube falló, intentando motor local:", error instanceof Error ? error.message : error);
     return callOllama(messages, signal);
   }
 };
